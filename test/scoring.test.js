@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { playingHandicap, strokesPerHole, stablefordPoints, resolveHole, victimOf, markerOf, leaderboard, RAYA } from '../js/scoring.js';
+import { playingHandicap, strokesPerHole, stablefordPoints, resolveHole, victimOf, markerOf, leaderboard, visibility, RAYA } from '../js/scoring.js';
 import { COURSE } from '../js/course.js';
 
 test('playing handicap WHS 100%', () => {
@@ -57,4 +57,15 @@ test('leaderboard tie -> lower hcp', () => {
   scores.y.holes[1].self = 4;
   lb = leaderboard(players, scores);
   assert.equal(lb[0].player.id, 'y'); // 3 vs 3 -> lower hcp y
+});
+
+test('blackout after 15 holes hides other groups', () => {
+  const card = (id, thru) => ({ player: { id }, thru });
+  const groups = [{ order: ['a', 'b'] }, { order: ['c'] }];
+  const cards = [card('a', 15), card('b', 9), card('c', 14)];
+  const a = visibility(cards, 'a', groups, false);
+  assert.deepEqual(['a', 'b', 'c'].map(a.canSee), [true, true, false]);
+  assert.equal(visibility(cards, 'c', groups, false).canSee('a'), true); // c has 14
+  assert.equal(visibility(cards, null, groups, false).canSee('a'), false); // spectator
+  assert.equal(visibility(cards, 'a', groups, true).canSee('c'), true); // admin reveal
 });

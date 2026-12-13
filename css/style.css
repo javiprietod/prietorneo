@@ -315,3 +315,4 @@ span.cell { color: var(--ink); }
 .tag.victim { background: var(--gold); color: var(--green-900); }
 .dots { letter-spacing: 1px; color: var(--green-700); font-size: .9rem; }
 .dots.neg { color: var(--red); }
+.secret { background: var(--green-900); color: var(--cream); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; font-size: .9rem; }

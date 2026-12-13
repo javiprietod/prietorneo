@@ -30,7 +30,7 @@ export const DEFAULT_PLAYERS = [
   ['jorge-gomez', 'Jorge Gómez', 'M'],
   ['carlos-garcia', 'Carlos García-Hirschfeld', 'M'],
   ['teresa-travesi', 'Teresa Travesí', 'F'],
-  ['javi-prieto', 'Javi Prieto', 'M'],
+  ['javi-prieto', 'Javier Prieto', 'M'],
   ['cristina-dominguez', 'Cristina Domínguez', 'F'],
   ['rocio-prieto', 'Rocío Prieto', 'F'],
   ['luisa-prieto', 'Luisa Prieto', 'F'],

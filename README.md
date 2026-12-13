@@ -33,7 +33,8 @@ Web móvil para el torneo de golf en honor a Antonio Prieto. Resultados en direc
 - Stableford: puntos = máx(0, par + golpes recibidos − golpes + 2). *Raya* = 0.
 - Resultado oficial: el del marcador si lo hay; si no, el del propio jugador. Si no coinciden, ⚠️ hasta que se corrija (o el admin lo fija).
 - Desempate: gana el índice de hándicap más bajo.
-- Cada jugador puede cambiar su hándicap hasta apuntar su primer hoyo. Después, solo el admin.
+- Al entrar desde la portada se pregunta quién eres y se confirma el hándicap. Se puede corregir hasta apuntar el primer hoyo; después, solo el admin.
+- **Suspense:** quien lleva 15 hoyos solo ve los puntos y tarjetas de su partida. Quien solo mira los pierde cuando alguien llega a 15. En `#admin` se puede volver a enseñar todo. Es un ocultado en pantalla, no un secreto de la base de datos.
 
 Datos del campo: [docs/campo-la-faisanera.md](docs/campo-la-faisanera.md).
 

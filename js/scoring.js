@@ -97,6 +97,17 @@ export function leaderboard(players, scores) {
   return cards;
 }
 
+// Suspense: once you have played 15 holes you only see your own group's points.
+// Spectators lose sight as soon as anyone reaches 15. Admin can reveal everything again.
+export const BLACKOUT_HOLES = 15;
+export function visibility(cards, meId, groups, reveal) {
+  const thru = (c) => c.thru >= BLACKOUT_HOLES;
+  const mine = cards.find((c) => c.player.id === meId);
+  const blackout = !reveal && (mine ? thru(mine) : cards.some(thru));
+  const own = new Set(mine ? (groupOf(meId, groups)?.order || [meId]) : []);
+  return { blackout, canSee: (id) => !blackout || own.has(id) };
+}
+
 export function resultName(gross, par) {
   if (gross === RAYA) return 'Raya';
   if (gross === 1) return 'Hoyo en uno';

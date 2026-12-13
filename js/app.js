@@ -1,7 +1,7 @@
 import { COURSE, TOTAL_PAR } from './course.js';
 import {
   RAYA, playingHandicap, strokesPerHole, stablefordPoints, resolveHole, victimOf, markerOf, groupOf,
-  playerCard, leaderboard, resultName,
+  playerCard, leaderboard, resultName, visibility,
 } from './scoring.js';
 import { createStore } from './store.js';
 import { TOURNAMENT, ADMIN_PASSWORD_SHA256 } from './config.js';
@@ -49,7 +49,12 @@ try {
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const firstName = (p) => (p ? p.name.split(' ')[0] : '');
+// First name, or full name when two players share it (two Javiers).
+const firstName = (p) => {
+  if (!p) return '';
+  const f = p.name.split(' ')[0];
+  return S.players.some((q) => q.id !== p.id && q.name.split(' ')[0] === f) ? p.name : f;
+};
 const player = (id) => S.players.find((p) => p.id === id);
 const groups = () => (S.meta && S.meta.groups) || [];
 const holesOf = (id) => (S.scores[id] && S.scores[id].holes) || {};
@@ -78,6 +83,13 @@ const I = {
 // ── Derived data ─────────────────────────────────────────────────────────
 function board(scores = S.scores) {
   return leaderboard(S.players, scores);
+}
+
+// What this phone is allowed to see right now. The admin panel always sees everything.
+function view(lb = board()) {
+  if (ui.admin && ui.tab === 'admin') return { blackout: false, canSee: () => true };
+  const me = prefs.me && player(prefs.me) ? prefs.me : null;
+  return visibility(lb, me, groups(), S.meta?.reveal);
 }
 
 // Movement arrows: compare against positions last seen on this phone.
@@ -232,7 +244,7 @@ function viewWelcome() {
   <div class="topbar"><div class="row"><div class="brand">Prieto<span>rneo</span></div></div></div>
   <main>
     <div class="section-title"><h2>¿Quién eres?</h2></div>
-    <p class="note">Elige tu nombre para apuntar resultados. Queda guardado en este móvil; puedes cambiarlo en ajustes.</p>
+    <p class="note">Elige tu nombre para apuntar resultados. Queda guardado en este móvil. Para cambiar, vuelve a la portada desde ajustes.</p>
     <div class="card pick-list">
       ${sortedPlayers().map((p) => `
         <button class="pick" data-action="pick" data-id="${esc(p.id)}">
@@ -259,7 +271,9 @@ function honoreeLine(c) {
 let lastHonoreeSig = null;
 function viewTopbar(lb, me) {
   const c = lb.find((x) => x.player.id === TOURNAMENT.honoree);
-  const sig = c ? `${c.pos}|${c.points}|${c.thru}` : null;
+  const v = view(lb);
+  const seen = c && v.canSee(c.player.id);
+  const sig = c ? (v.blackout ? `secret|${c.thru}` : `${c.pos}|${c.points}|${c.thru}`) : null;
   const flash = lastHonoreeSig !== null && sig !== lastHonoreeSig;
   lastHonoreeSig = sig;
   return `
@@ -273,11 +287,11 @@ function viewTopbar(lb, me) {
       <div class="avatar"></div>
       <div style="min-width:0">
         <div class="who">${esc(c.player.name)}</div>
-        <div class="line">${honoreeLine(c)}</div>
+        <div class="line">${seen ? honoreeLine(c) : `${c.thru === 18 ? '<b>Terminado</b>' : `Va por el <b>${c.thru + 1}</b>`} · resultado secreto`}</div>
       </div>
       <div class="score">
-        <div class="pos">${c.thru ? ord(c.pos) : '–'}</div>
-        <div class="pts">${c.points} pts</div>
+        <div class="pos">${v.blackout ? '🤫' : c.thru ? ord(c.pos) : '–'}</div>
+        <div class="pts">${seen ? `${c.points} pts` : ''}</div>
       </div>
     </button>` : ''}
   </header>`;
@@ -296,31 +310,40 @@ function viewNav(me) {
 
 function viewLeaderboard(lb, arrows, me) {
   const started = lb.some((c) => c.thru > 0);
-  const rows = lb.map((c) => {
+  const v = view(lb);
+  // In blackout: own group first (by points), everyone else alphabetically so order gives nothing away.
+  const list = v.blackout
+    ? [...lb.filter((c) => v.canSee(c.player.id)),
+      ...lb.filter((c) => !v.canSee(c.player.id)).sort((x, y) => x.player.name.localeCompare(y.player.name, 'es'))]
+    : lb;
+  const rows = list.map((c) => {
     const id = c.player.id;
-    const ar = arrows[id];
+    const seen = v.canSee(id);
+    const ar = v.blackout ? '' : arrows[id];
     const thru = c.thru === 0 ? '–' : c.thru === 18 ? 'F' : c.thru;
     return `
     <button class="lb-row ${id === TOURNAMENT.honoree ? 'honoree' : ''} ${id === me ? 'me' : ''}" data-action="card" data-id="${esc(id)}">
-      <span class="pos">${started && c.thru ? c.pos : '–'}</span>
+      <span class="pos">${!v.blackout && started && c.thru ? c.pos : '–'}</span>
       <span class="arrow ${ar || ''}">${ar === 'up' ? '▲' : ar === 'down' ? '▼' : ''}</span>
-      <span class="name">${esc(c.player.name)}${id === me ? '<span class="tag me">Tú</span>' : ''}${c.conflicts.length ? ' <span class="warn">⚠️</span>' : ''}
+      <span class="name">${esc(c.player.name)}${id === me ? '<span class="tag me">Tú</span>' : ''}${seen && c.conflicts.length ? ' <span class="warn">⚠️</span>' : ''}
         <small><span class="tee-dot ${c.player.gender}"></span> ${c.ph === null ? 'Sin hándicap' : `Juega ${c.ph}`}</small></span>
       <span class="thru c">${thru}</span>
-      <span class="pts r">${c.points}</span>
+      <span class="pts r">${seen ? c.points : '🤫'}</span>
     </button>`;
   }).join('');
   return `
     <div class="section-title"><h2>Clasificación</h2><span class="meta">Stableford neto</span></div>
+    ${v.blackout ? '<div class="secret">🤫 <b>Recta final.</b> Los puntos de las otras partidas son secretos.</div>' : ''}
     <div class="card">
       <div class="lb-head"><span>Pos</span><span></span><span>Jugador</span><span class="c">Hoyo</span><span class="r">Pts</span></div>
       ${rows}
     </div>
-    ${viewFeed()}`;
+    ${viewFeed(v)}`;
 }
 
-function viewFeed() {
-  const items = S.feed || [];
+function viewFeed(v) {
+  // In blackout drop rankings and anything about other groups.
+  const items = (S.feed || []).filter((f) => !v.blackout || (!['honoree', 'leader'].includes(f.kind) && v.canSee(f.playerId)));
   return `
   <div class="feed">
     <div class="section-title"><h2>Momentos</h2></div>
@@ -334,7 +357,7 @@ function viewFeed() {
 }
 
 function viewEntry(me) {
-  if (!me) return `<div class="empty"><h3>Modo espectador</h3>Elige jugador en ajustes para apuntar.</div>`;
+  if (!me) return `<div class="empty"><h3>Modo espectador</h3>Para apuntar: ajustes → Ver portada y elige tu nombre.</div>`;
   const g = groupOf(me, groups());
   if (!g) return `<div class="empty"><h3>Sin partida</h3>El organizador aún no te ha asignado partida.</div>`;
   const p = player(me);
@@ -418,12 +441,13 @@ function viewGroup(me, lb) {
         const c = byId[id];
         if (!c) return '';
         const q = c.player;
+        const seen = view(lb).canSee(id);
         return `
         <button class="member" data-action="card" data-id="${esc(id)}">
           <div><div style="font-weight:600">${esc(q.name)}${id === me ? ' <span class="tag me">Tú</span>' : ''}</div>
             <div class="sub"><span class="tee-dot ${q.gender}"></span> ${COURSE.tees[q.gender].name} · ${q.hcp === null || q.hcp === undefined ? 'sin hándicap' : `Índice ${q.hcp} · Juega ${c.ph}`}</div></div>
           <div class="thru">${c.thru ? (c.thru === 18 ? 'F' : `${c.thru} h`) : ''}</div>
-          <div class="big">${c.points}</div>
+          <div class="big">${seen ? c.points : '🤫'}</div>
         </button>`;
       }).join('')}
     </div>`;
@@ -519,6 +543,12 @@ function viewAdmin(lb) {
     <div class="section-title"><h2>Administración</h2><button class="btn small ghost" data-action="admin-exit">Salir</button></div>
     <p class="note">Modo de datos: <b>${store.mode === 'firebase' ? 'Firebase (en directo)' : 'LOCAL (solo este navegador)'}</b></p>
 
+    <div class="section-title" style="margin-top:18px"><h2 style="font-size:1.15rem">Suspense</h2></div>
+    <div class="card card-pad">
+      <p class="note" style="margin-top:0">${S.meta?.reveal ? '👀 <b>Todos ven toda la clasificación.</b>' : '🤫 <b>Suspense activado:</b> quien lleva 15 hoyos solo ve los puntos de su partida.'}</p>
+      <button class="btn ${S.meta?.reveal ? 'ghost' : 'gold'}" data-action="reveal">${S.meta?.reveal ? 'Volver a ocultar' : 'Enseñar clasificación a todos'}</button>
+    </div>
+
     <div class="section-title" style="margin-top:18px"><h2 style="font-size:1.15rem">Jugadores</h2><span class="meta">Nombre · 🟡 amarillas / 🔴 rojas · índice</span></div>
     <div class="card">${playersHtml}
       <div class="admin-row">
@@ -571,7 +601,7 @@ function renderSheet(lb) {
   if (sh.type === 'keypad') inner = sheetKeypad(sh);
   else if (sh.type === 'card') inner = sheetCard(sh, lb);
   else if (sh.type === 'settings') inner = sheetSettings();
-  else if (sh.type === 'pick') inner = sheetPick();
+  else if (sh.type === 'confirm') inner = sheetConfirm(sh);
   else if (sh.type === 'hcp') inner = sheetHcp(sh);
   else if (sh.type === 'holes') inner = sheetHoles();
   else if (sh.type === 'map') inner = `<img class="map-full" src="${COURSE.holeImage(sh.hole)}" alt="Plano del hoyo ${sh.hole}"><div style="margin-top:12px"><button class="btn ghost" data-action="close">Cerrar</button></div>`;
@@ -628,6 +658,11 @@ function sheetKeypad(sh) {
 function sheetCard(sh, lb) {
   const c = lb.find((x) => x.player.id === sh.pid);
   if (!c) return '<div class="empty">Jugador no encontrado</div>';
+  const v = view(lb);
+  if (!v.canSee(sh.pid)) {
+    return `<div class="empty"><h3>🤫 Secreto</h3><p>La tarjeta de ${esc(c.player.name)} se desvelará más tarde.</p></div>
+      <button class="btn ghost" data-action="close">Cerrar</button>`;
+  }
   const res = (h) => {
     if (!h.played) return '';
     if (h.value === RAYA) return '—';
@@ -652,7 +687,7 @@ function sheetCard(sh, lb) {
     <h3>${esc(p.name)}</h3>
     <div class="sheet-sub"><span class="tee-dot ${p.gender}"></span> ${COURSE.tees[p.gender].name} · ${p.hcp === null || p.hcp === undefined ? 'sin hándicap' : `Índice ${p.hcp}`}${ui.admin ? ' · <b>toca un hoyo para corregir</b>' : ''}</div>
     <div class="card-totals">
-      <div><b>${c.thru ? ord(c.pos) : '–'}</b><span>Puesto</span></div>
+      <div><b>${v.blackout ? '🤫' : c.thru ? ord(c.pos) : '–'}</b><span>Puesto</span></div>
       <div><b>${c.points}</b><span>Puntos</span></div>
       <div><b>${c.ph ?? '–'}</b><span>Hcp juego</span></div>
     </div>
@@ -666,26 +701,25 @@ function sheetCard(sh, lb) {
 
 function sheetSettings() {
   const me = prefs.me && player(prefs.me);
-  const locked = me && hasStarted(me.id);
   return `
     <h3>Ajustes</h3>
-    <div class="sheet-sub">${me ? `Eres <b>${esc(me.name)}</b>${me.hcp !== null && me.hcp !== undefined ? ` · índice ${me.hcp}` : ''}` : 'Estás en modo espectador'}</div>
-    <div class="stack">
-      <button class="btn" data-action="open-pick">${me ? 'Cambiar de jugador' : 'Elegir jugador'}</button>
-      ${me ? `<button class="btn ghost" data-action="hcp" data-id="${esc(me.id)}" ${locked && !ui.admin ? 'disabled' : ''}>Editar hándicap</button>
-        ${locked && !ui.admin ? '<p class="note">Ya has empezado a apuntar: solo el organizador puede cambiar tu hándicap.</p>' : ''}` : ''}
-      ${me ? '<button class="btn ghost" data-action="viewer">Pasar a solo mirar</button>' : ''}
-      <button class="btn ghost" data-action="show-cover">Ver portada</button>
-    </div>
+    <div class="sheet-sub">${me ? `Eres <b>${esc(me.name)}</b>` : 'Estás en modo espectador'}</div>
+    <button class="btn ghost" data-action="show-cover">Ver portada</button>
     <p class="note" style="text-align:center;margin-top:16px">${store.mode === 'firebase' ? 'Conectado en directo' : 'Modo local (sin Firebase)'}</p>`;
 }
 
-function sheetPick() {
+function sheetConfirm(sh) {
+  const p = player(sh.pid);
+  if (!p) return '';
+  const locked = hasStarted(p.id);
   return `
-    <h3>¿Quién eres?</h3>
-    <div class="sheet-sub">Se guarda en este móvil.</div>
-    <div class="card pick-list">
-      ${sortedPlayers().map((p) => `<button class="pick" data-action="pick" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span>${p.id === prefs.me ? '✓' : '›'}</span></button>`).join('')}
+    <h3>${esc(p.name)}</h3>
+    <div class="sheet-sub">Confirma tu hándicap</div>
+    <div class="hcp-preview">Índice <b>${p.hcp}</b>Juegas con ${playingHandicap(p.hcp, p.gender)} golpes desde ${COURSE.tees[p.gender].name.toLowerCase()}</div>
+    <div class="stack">
+      <button class="btn" data-action="confirm" data-id="${esc(p.id)}">Es correcto, entrar</button>
+      ${locked ? '<p class="note">Ya has empezado a apuntar: si está mal, avisa al organizador.</p>' : `<button class="btn ghost" data-action="hcp" data-id="${esc(p.id)}">Corregir hándicap</button>`}
+      <button class="btn ghost" data-action="close">No soy yo</button>
     </div>`;
 }
 
@@ -741,6 +775,15 @@ function saveGroups(mut) {
   store.saveMeta({ groups: gs });
 }
 
+function becomePlayer(id) {
+  prefs.me = id;
+  prefs.viewer = false;
+  ui.hole = null;
+  ui.sheet = null;
+  ui.tab = 'apuntar';
+  toast(`Hola, ${firstName(player(id))} 👋`);
+}
+
 // ── Events ───────────────────────────────────────────────────────────────
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-action]');
@@ -749,7 +792,11 @@ document.addEventListener('click', async (ev) => {
   const id = el.dataset.id;
   switch (a) {
     case 'enter':
+      // Coming from the cover always asks who you are.
       prefs.seenCover = true;
+      prefs.me = null;
+      prefs.viewer = false;
+      ui.sheet = null;
       break;
     case 'show-cover':
       prefs.seenCover = false;
@@ -763,22 +810,19 @@ document.addEventListener('click', async (ev) => {
     case 'settings':
       ui.sheet = { type: 'settings' };
       break;
-    case 'open-pick':
-      ui.sheet = { type: 'pick' };
-      break;
     case 'close':
       ui.sheet = null;
       break;
     case 'pick': {
-      prefs.me = id;
-      prefs.viewer = false;
-      ui.hole = null;
       const p = player(id);
-      ui.sheet = p && (p.hcp === null || p.hcp === undefined) ? { type: 'hcp', pid: id } : null;
-      if (!ui.sheet) toast(`Hola, ${firstName(p)} 👋`);
-      ui.tab = 'apuntar';
+      if (!p) return;
+      // Identity is only saved once the handicap is confirmed or entered.
+      ui.sheet = { type: p.hcp === null || p.hcp === undefined ? 'hcp' : 'confirm', pid: id };
       break;
     }
+    case 'confirm':
+      becomePlayer(id);
+      break;
     case 'viewer':
       prefs.me = null;
       prefs.viewer = true;
@@ -793,8 +837,10 @@ document.addEventListener('click', async (ev) => {
       if (v === null) return toast('Índice no válido');
       if (hasStarted(id) && !ui.admin) return toast('Ya has empezado: habla con el organizador');
       store.updatePlayer(id, { hcp: v });
-      ui.sheet = null;
-      toast('Hándicap guardado');
+      if (prefs.me === id) {
+        ui.sheet = null;
+        toast('Hándicap guardado');
+      } else becomePlayer(id);
       break;
     }
     case 'hole': {
@@ -859,6 +905,9 @@ document.addEventListener('click', async (ev) => {
       } else return toast('Contraseña incorrecta');
       break;
     }
+    case 'reveal':
+      store.saveMeta({ reveal: !S.meta?.reveal });
+      break;
     case 'admin-exit':
       ui.tab = 'clasificacion';
       history.replaceState(null, '', location.pathname);
@@ -902,6 +951,7 @@ document.addEventListener('click', async (ev) => {
     case 'reset-scores':
       if (!confirm('¿Borrar TODOS los resultados y momentos? No se puede deshacer.')) return;
       await store.resetScores();
+      await store.saveMeta({ reveal: false });
       localStorage.removeItem('prietorneo-lastpos');
       localStorage.removeItem('prietorneo-arrows');
       toast('Resultados borrados');
