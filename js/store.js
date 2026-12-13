@@ -115,6 +115,10 @@ async function createFirestoreStore() {
   });
 
   const state = emptyState();
+  const onErr = (e) => {
+    console.error('Firestore', e);
+    window.dispatchEvent(new CustomEvent('prietorneo-error', { detail: e.message }));
+  };
   const got = { meta: false, players: false, scores: false };
   const listeners = new Set();
   const emit = () => {
@@ -124,10 +128,11 @@ async function createFirestoreStore() {
     listeners.forEach((l) => l(s));
   };
 
-  // Seed on very first run.
+  // Seed on very first run. Not awaited: with no signal on the course the app must still open from cache.
   const metaRef = doc(db, 'meta', 'tournament');
-  const metaSnap = await getDoc(metaRef).catch(() => null);
-  if (metaSnap && !metaSnap.exists()) await seed();
+  getDoc(metaRef)
+    .then((snap) => (snap.exists() ? null : seed()))
+    .catch((e) => console.warn('Seed check skipped', e));
 
   async function seed() {
     const s = seedState();
@@ -141,21 +146,21 @@ async function createFirestoreStore() {
     state.meta = snap.exists() ? snap.data() : { groups: [], dedication: TOURNAMENT.dedication };
     got.meta = true;
     emit();
-  });
+  }, onErr);
   onSnapshot(collection(db, 'players'), (snap) => {
     state.players = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     got.players = true;
     emit();
-  });
+  }, onErr);
   onSnapshot(collection(db, 'scores'), (snap) => {
     state.scores = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
     got.scores = true;
     emit();
-  });
+  }, onErr);
   onSnapshot(query(collection(db, 'feed'), orderBy('ts', 'desc'), limit(60)), (snap) => {
     state.feed = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     emit();
-  });
+  }, onErr);
 
   return {
     mode: 'firebase',

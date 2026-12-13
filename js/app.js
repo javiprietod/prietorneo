@@ -29,7 +29,23 @@ const prefs = {
   set seenCover(v) { localStorage.setItem('prietorneo-cover', v ? '1' : '0'); },
 };
 
-const store = await createStore();
+// Never leave people stuck on "Cargando…": after 12 s offer a retry.
+function loadingProblem(msg) {
+  if (S) return;
+  $app.innerHTML = `<div class="loading"><div style="text-align:center;padding:24px">Prietorneo
+    <small style="margin:12px 0 18px">${msg}</small>
+    <button class="btn gold" onclick="location.reload()">Reintentar</button></div></div>`;
+}
+const loadTimer = setTimeout(() => loadingProblem('Está tardando mucho. Comprueba la conexión y reintenta.'), 12000);
+window.addEventListener('prietorneo-error', (e) => loadingProblem('No se pudo conectar: ' + e.detail));
+
+let store;
+try {
+  store = await createStore();
+} catch (e) {
+  loadingProblem('Error al arrancar: ' + e.message);
+  throw e;
+}
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -945,6 +961,7 @@ window.addEventListener('hashchange', () => {
 syncRoute();
 
 store.subscribe((state) => {
+  clearTimeout(loadTimer);
   S = state;
   render();
 });
