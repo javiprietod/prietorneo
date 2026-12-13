@@ -101,7 +101,7 @@ h1, h2, h3 { font-variant-numeric: lining-nums; font-family: var(--serif); font-
   border: 1px solid rgba(198,160,74,.45); border-radius: var(--radius);
   padding: 8px 12px 8px 8px; color: var(--cream);
 }
-.honoree-bar .avatar { width: 44px; height: 44px; border-radius: 50%; background: url('../img/antonio.jpg') 28% 76% / 520% auto; border: 2px solid var(--gold); }
+.honoree-bar .avatar { width: 44px; height: 44px; border-radius: 50%; background: url('../img/antonio-avatar.jpg') center / cover no-repeat; border: 2px solid var(--gold); }
 .honoree-bar .who { font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--gold-soft); }
 .honoree-bar .line { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .honoree-bar .line b { font-weight: 700; }
