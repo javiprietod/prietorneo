@@ -2,12 +2,12 @@
 // Pega aquí la config de tu proyecto Firebase (Consola → Configuración del proyecto → Tus apps → Web).
 // Si apiKey está vacío, la web funciona en MODO LOCAL (solo este navegador), útil para probar.
 export const FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyCuma92jb9SeWnR1iKGeamDqimE1ygbFnM',
+  authDomain: 'prietorneo.firebaseapp.com',
+  projectId: 'prietorneo',
+  storageBucket: 'prietorneo.firebasestorage.app',
+  messagingSenderId: '566019676455',
+  appId: '1:566019676455:web:6e4e7fc076eb6dfe28b102',
 };
 
 // SHA-256 de la contraseña de admin. Por defecto "admin": cámbiala.
