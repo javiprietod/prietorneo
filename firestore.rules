@@ -1,0 +1,13 @@
+rules_version = '2';
+// Reglas para el Prietorneo. Sin login: cualquiera con la URL puede leer y apuntar.
+// La escritura se cierra sola el 31/01/2027.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function open() { return request.time < timestamp.date(2027, 1, 31); }
+
+    match /meta/{doc}      { allow read: if true; allow write: if open(); }
+    match /players/{id}    { allow read: if true; allow write: if open(); }
+    match /scores/{id}     { allow read: if true; allow write: if open(); }
+    match /feed/{id}       { allow read: if true; allow create, delete: if open(); }
+  }
+}
