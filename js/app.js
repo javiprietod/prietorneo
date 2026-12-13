@@ -405,6 +405,17 @@ function viewEntry(me) {
     ? `<div class="conflict-note">⚠️ ${conflicts.map(({ id, e }) => `${esc(firstName(player(id)))}: se apuntó ${fmtVal(e.self)}, su marcador ${fmtVal(e.marker)}`).join(' · ')}. Hablad y corregid.</div>`
     : '';
 
+  // Once both of my entries are in, the map gives way to the next-hole button.
+  const done = holesOf(me)[hole]?.self !== undefined && (!victim || holesOf(victim)[hole]?.marker !== undefined);
+  const below = done
+    ? `<div class="next-hole">${hole < 18
+      ? `<button class="btn gold" data-action="hole" data-hole="${hole + 1}">Siguiente hoyo →</button>`
+      : '<button class="btn gold" data-action="tab" data-tab="clasificacion">Ver clasificación</button>'}</div>`
+    : `<button class="hole-map" data-action="map" data-hole="${hole}" aria-label="Ver plano del hoyo ${hole}">
+      <img src="${COURSE.holeImage(hole)}" alt="Plano del hoyo ${hole}" onerror="this.closest('.hole-map').classList.add('missing')">
+      <span class="zoom">⤢</span>
+    </button>`;
+
   return `
     <div class="hole-head">
       <button class="nav" data-action="hole" data-hole="${hole - 1}" ${hole === 1 ? 'disabled' : ''} aria-label="Anterior">${I.left}</button>
@@ -419,10 +430,7 @@ function viewEntry(me) {
       ${rows}
     </div>
     ${conflictLine}
-    <button class="hole-map" data-action="map" data-hole="${hole}" aria-label="Ver plano del hoyo ${hole}">
-      <img src="${COURSE.holeImage(hole)}" alt="Plano del hoyo ${hole}" onerror="this.closest('.hole-map').classList.add('missing')">
-      <span class="zoom">⤢</span>
-    </button>`;
+    ${below}`;
 }
 
 function viewGroup(me, lb) {
@@ -873,19 +881,8 @@ document.addEventListener('click', async (ev) => {
       const sh = ui.sheet;
       const raw = el.dataset.v;
       const value = raw === 'clear' ? null : raw === RAYA ? RAYA : Number(raw);
-      const after = await saveScore(sh.pid, sh.hole, sh.role, value);
+      await saveScore(sh.pid, sh.hole, sh.role, value);
       ui.sheet = sh.back || null;
-      // Auto-advance once both my entries for this hole are in.
-      const me = prefs.me;
-      if (sh.role !== 'both' && me && value !== null) {
-        const victim = victimOf(me, groups());
-        const selfDone = after[me]?.holes?.[sh.hole]?.self !== undefined;
-        const vicDone = !victim || after[victim]?.holes?.[sh.hole]?.marker !== undefined;
-        if (selfDone && vicDone && sh.hole < 18 && ui.hole === sh.hole) {
-          ui.hole = sh.hole + 1;
-          toast(`Hoyo ${sh.hole} apuntado ✓`);
-        }
-      }
       break;
     }
     case 'card':

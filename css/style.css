@@ -203,6 +203,7 @@ span.cell { color: var(--ink); }
 .hole-map img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .hole-map .zoom { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 50%; background: rgba(0,0,0,.35); color: #fff; display: grid; place-items: center; font-size: .9rem; }
 .hole-map.missing { display: none; }
+.next-hole { flex: 1; min-height: 0; display: grid; align-content: center; }
 .holes-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .holes-grid button { aspect-ratio: 1; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-family: var(--serif); font-size: 1.3rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
 .holes-grid button small { font-family: var(--sans); font-size: .55rem; font-weight: 500; color: var(--muted); margin-top: 3px; }
