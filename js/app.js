@@ -163,6 +163,7 @@ function render(force = false) {
   const arrows = trackArrows(lb);
   const me = prefs.me && player(prefs.me) ? prefs.me : null;
 
+  if (!prefs.seenCover || (!me && !prefs.viewer && ui.tab !== 'admin')) document.documentElement.classList.remove('noscroll');
   if (!prefs.seenCover) {
     $app.innerHTML = viewCover();
     renderSheet(lb);
@@ -181,16 +182,17 @@ function render(force = false) {
   else if (ui.tab === 'campo') body = viewCourse(me);
   else if (ui.tab === 'admin') body = viewAdmin(lb);
 
+  const fit = ui.tab === 'apuntar';
+  document.documentElement.classList.toggle('noscroll', fit);
   $app.innerHTML = `
     ${viewTopbar(lb, me)}
-    <main>${body}</main>
+    <main class="${fit ? 'fit' : ''}">${body}</main>
     ${ui.tab === 'admin' ? '' : viewNav(me)}
     ${ui.toast ? `<div class="toast">${esc(ui.toast)}</div>` : ''}
 `;
   renderSheet(lb);
-  const strip = document.getElementById('hole-strip');
-  const cur = strip && strip.querySelector('.cur');
-  if (cur) strip.scrollLeft = cur.offsetLeft - strip.clientWidth / 2 + cur.clientWidth / 2;
+  // Preload next hole map so it shows instantly on the course.
+  if (fit && ui.hole && ui.hole < 18) new Image().src = COURSE.holeImage(ui.hole + 1);
 }
 
 function viewCover() {
@@ -202,7 +204,6 @@ function viewCover() {
       <h1>${esc(TOURNAMENT.name)}</h1>
     </div>
     <div>
-      <div class="honoree">En honor a Antonio Prieto</div>
       <div class="rule"></div>
       <p class="dedication">${esc(ded)}</p>
       <button class="btn gold" data-action="enter">Entrar al torneo</button>
@@ -329,17 +330,7 @@ function viewEntry(me) {
   ui.hole = hole;
   const i = hole - 1;
   const victim = victimOf(me, groups());
-  const marker = markerOf(me, groups());
   const meters = COURSE.meters[p.gender][i];
-
-  const strip = Array.from({ length: 18 }, (_, k) => {
-    const h = k + 1;
-    const selfDone = holesOf(me)[h]?.self !== undefined;
-    const vicDone = !victim || holesOf(victim)[h]?.marker !== undefined;
-    const conflict = g.order.some((id) => resolveHole(holesOf(id)[h]).conflict);
-    const cls = h === hole ? 'cur' : conflict ? 'conflict' : selfDone && vicDone ? 'done' : selfDone || vicDone ? 'half' : '';
-    return `<button class="${cls}" data-action="hole" data-hole="${h}">${h}</button>`;
-  }).join('');
 
   const rows = g.order.map((id) => {
     const q = player(id);
@@ -347,44 +338,52 @@ function viewEntry(me) {
     const card = playerCard(q, holesOf(id));
     const h = card.holes[i];
     const entry = holesOf(id)[hole] || {};
-    const role = id === me ? 'self' : id === victim ? 'marker' : null;
-    const mine = role ? entry[role] : undefined;
-    const shown = role ? mine : h.value;
-    const pts = shown !== undefined ? stablefordPoints(shown, h.par, h.strokes) : null;
-    const box = role
-      ? `<button class="score-box editable ${shown === undefined ? 'empty-val' : ''} ${h.conflict ? 'conflict' : ''}" data-action="keypad" data-id="${esc(id)}" data-role="${role}">
-          ${shown === undefined ? 'Apuntar' : fmtVal(shown)}${pts !== null ? `<span class="pts-badge">${pts}p</span>` : ''}</button>`
-      : `<div class="score-box ${shown !== undefined ? 'filled' : ''} ${h.conflict ? 'conflict' : ''}">${shown === undefined ? '' : fmtVal(shown)}${pts !== null ? `<span class="pts-badge">${pts}p</span>` : ''}</div>`;
-    const conflictNote = h.conflict
-      ? `<div class="conflict-note">⚠️ ${esc(firstName(q))} se apuntó <b>${fmtVal(entry.self)}</b> y su marcador <b>${fmtVal(entry.marker)}</b>. Hablad y corregid.</div>` : '';
+    const cell = (role, editable) => {
+      const v = entry[role];
+      const cls = `cell ${h.conflict && v !== undefined ? 'conflict' : ''}`;
+      if (editable) {
+        return `<button class="${cls} editable ${v === undefined ? 'todo' : ''}" data-action="keypad" data-id="${esc(id)}" data-role="${role}">${v === undefined ? '＋' : fmtVal(v)}</button>`;
+      }
+      return `<span class="${cls}">${v === undefined ? '·' : fmtVal(v)}</span>`;
+    };
+    const pts = h.played ? `<b>${h.pts}p</b> · ` : '';
     return `
-      <div class="entry">
-        <div>
+      <div class="erow ${id === me ? 'me' : ''}">
+        <div class="who">
           <div class="nm">${esc(q.name)}</div>
-          <div class="tags">
-            ${id === me ? '<span class="tag me">Tú</span>' : ''}${id === victim ? '<span class="tag victim">Tu víctima</span>' : ''}
-            <span class="tee-dot ${q.gender}"></span>
-            ${h.strokes ? `<span class="strokes-pill ${h.strokes < 0 ? 'neg' : ''}">${h.strokes > 0 ? `+${h.strokes} golpe${h.strokes > 1 ? 's' : ''}` : `da ${-h.strokes}`}</span>` : ''}
-            <span>${card.points} pts · ${card.thru} hoyos</span>
-          </div>
+          <div class="tags">${id === me ? '<span class="tag me">Tú</span>' : ''}${id === victim ? '<span class="tag victim">Apuntas a</span>' : ''}<span class="tee-dot ${q.gender}"></span>
+            ${h.strokes ? `<span class="strokes-pill ${h.strokes < 0 ? 'neg' : ''}">${h.strokes > 0 ? `+${h.strokes}` : h.strokes}</span>` : ''}
+            <span>${pts}${card.points} pts</span></div>
         </div>
-        ${box}
-        ${conflictNote}
+        ${cell('self', id === me)}
+        ${cell('marker', id === victim)}
       </div>`;
   }).join('');
+  const conflicts = g.order
+    .map((id) => ({ id, e: holesOf(id)[hole] || {} }))
+    .filter(({ e }) => e.self !== undefined && e.marker !== undefined && e.self !== e.marker);
+  const conflictLine = conflicts.length
+    ? `<div class="conflict-note">⚠️ ${conflicts.map(({ id, e }) => `${esc(firstName(player(id)))}: se apuntó ${fmtVal(e.self)}, su marcador ${fmtVal(e.marker)}`).join(' · ')}. Hablad y corregid.</div>`
+    : '';
 
   return `
     <div class="hole-head">
-      <button data-action="hole" data-hole="${hole - 1}" ${hole === 1 ? 'disabled' : ''} aria-label="Anterior">${I.left}</button>
-      <div class="mid">
-        <div class="num"><small>Hoyo</small>${hole}</div>
-        <div class="facts">Par ${COURSE.par[i]} · ${meters} m · Hcp ${COURSE.si[i]}</div>
-      </div>
-      <button data-action="hole" data-hole="${hole + 1}" ${hole === 18 ? 'disabled' : ''} aria-label="Siguiente">${I.right}</button>
+      <button class="nav" data-action="hole" data-hole="${hole - 1}" ${hole === 1 ? 'disabled' : ''} aria-label="Anterior">${I.left}</button>
+      <button class="mid" data-action="holepicker">
+        <span class="num">Hoyo ${hole} <span class="caret">▾</span></span>
+        <span class="facts">Par ${COURSE.par[i]} · ${meters} m · Hcp ${COURSE.si[i]}</span>
+      </button>
+      <button class="nav" data-action="hole" data-hole="${hole + 1}" ${hole === 18 ? 'disabled' : ''} aria-label="Siguiente">${I.right}</button>
     </div>
-    <div class="hole-strip" id="hole-strip">${strip}</div>
-    <div class="card entry-list">${rows}</div>
-    <p class="entry-hint">Apuntas tu resultado${victim ? ` y el de <b>${esc(firstName(player(victim)))}</b>` : ''}.${marker && marker !== victim ? ` A ti te marca <b>${esc(firstName(player(marker)))}</b>.` : ''}</p>`;
+    <div class="card etable">
+      <div class="ehead"><span>Jugador</span><span>Propia</span><span>Marcador</span></div>
+      ${rows}
+    </div>
+    ${conflictLine}
+    <button class="hole-map" data-action="map" data-hole="${hole}" aria-label="Ver plano del hoyo ${hole}">
+      <img src="${COURSE.holeImage(hole)}" alt="Plano del hoyo ${hole}" onerror="this.closest('.hole-map').classList.add('missing')">
+      <span class="zoom">⤢</span>
+    </button>`;
 }
 
 function viewGroup(me, lb) {
@@ -392,10 +391,8 @@ function viewGroup(me, lb) {
   const mine = me ? groupOf(me, all) : null;
   const byId = Object.fromEntries(lb.map((c) => [c.player.id, c]));
   const groupCard = (g, isMine) => {
-    const chain = g.order.length > 1
-      ? (isMine
-        ? `Tú marcas a <b>${esc(firstName(player(victimOf(me, all))))}</b> · Te marca <b>${esc(firstName(player(markerOf(me, all))))}</b>`
-        : g.order.map((id) => esc(firstName(player(id)))).join(' → ') + ' → ' + esc(firstName(player(g.order[0]))))
+    const chain = isMine && g.order.length > 1
+      ? `Apuntas a <b>${esc(firstName(player(victimOf(me, all))))}</b> · Te apunta <b>${esc(firstName(player(markerOf(me, all))))}</b>`
       : '';
     return `
     <div class="card">
@@ -560,10 +557,30 @@ function renderSheet(lb) {
   else if (sh.type === 'settings') inner = sheetSettings();
   else if (sh.type === 'pick') inner = sheetPick();
   else if (sh.type === 'hcp') inner = sheetHcp(sh);
+  else if (sh.type === 'holes') inner = sheetHoles();
+  else if (sh.type === 'map') inner = `<img class="map-full" src="${COURSE.holeImage(sh.hole)}" alt="Plano del hoyo ${sh.hole}"><div style="margin-top:12px"><button class="btn ghost" data-action="close">Cerrar</button></div>`;
   root.innerHTML = `
     <div class="sheet-backdrop" data-action="close" ${noAnim ? 'style="animation:none"' : ''}></div>
     <div class="sheet" ${noAnim ? 'style="animation:none"' : ''}><div class="grab"></div>${inner}</div>`;
   if (sh.type === 'hcp') updateHcpPreview();
+}
+
+function sheetHoles() {
+  const me = prefs.me;
+  const g = groupOf(me, groups());
+  const victim = victimOf(me, groups());
+  const btns = Array.from({ length: 18 }, (_, k) => {
+    const h = k + 1;
+    const selfDone = holesOf(me)[h]?.self !== undefined;
+    const vicDone = !victim || holesOf(victim)[h]?.marker !== undefined;
+    const conflict = g && g.order.some((id) => resolveHole(holesOf(id)[h]).conflict);
+    const cls = h === ui.hole ? 'cur' : conflict ? 'conflict' : selfDone && vicDone ? 'done' : selfDone || vicDone ? 'half' : '';
+    return `<button class="${cls}" data-action="pickhole" data-hole="${h}">${h}<small>Par ${COURSE.par[k]}</small></button>`;
+  }).join('');
+  return `
+    <h3>¿Por qué hoyo vas?</h3>
+    <div class="sheet-sub">Verde = apuntado · naranja = discrepancia</div>
+    <div class="holes-grid">${btns}</div>`;
 }
 
 function sheetKeypad(sh) {
@@ -769,6 +786,16 @@ document.addEventListener('click', async (ev) => {
       if (h >= 1 && h <= 18) ui.hole = h;
       break;
     }
+    case 'holepicker':
+      ui.sheet = { type: 'holes' };
+      break;
+    case 'pickhole':
+      ui.hole = Number(el.dataset.hole);
+      ui.sheet = null;
+      break;
+    case 'map':
+      ui.sheet = { type: 'map', hole: Number(el.dataset.hole) };
+      break;
     case 'keypad':
       vibrate();
       ui.sheet = { type: 'keypad', pid: id, hole: ui.hole, role: el.dataset.role, ten: false };

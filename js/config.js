@@ -19,7 +19,7 @@ export const TOURNAMENT = {
   date: '10 de enero de 2027',
   honoree: 'antonio-prieto', // id del homenajeado (barra fija arriba)
   dedication:
-    'Para Antonio, que nos ha enseñado que el golf se juega con paciencia, buen humor y siempre con alguien a quien invitar a la caña del hoyo 19. ¡Feliz torneo!',
+    'Para Antonio, que nos ha enseñado que cada semana se puede "saber lo que te pasa" con algo distinto y que ha creado una familia maravillosa que le ganará al golf.',
 };
 
 // Jugadores iniciales (el admin puede añadir, quitar y reordenar desde #admin).
