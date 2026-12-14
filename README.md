@@ -2,7 +2,7 @@
 
 Web móvil para el torneo de golf en honor a Antonio Prieto. Resultados en directo y Stableford neto (100 % WHS). Cada jugador apunta su propio resultado y el de su "víctima" (marcado circular dentro de la partida).
 
-- **Web:** GitHub Pages (archivos estáticos, sin compilar).
+- **Web:** https://prietorneo.web.app en Firebase Hosting (archivos estáticos, sin compilar).
 - **Datos en directo:** Firebase Firestore. Sin configuración, la web funciona en **modo local**, que guarda todo solo en este navegador y sirve para probar.
 - **Admin:** `…/#admin`, con la contraseña de `js/config.js`.
 
@@ -15,7 +15,7 @@ Web móvil para el torneo de golf en honor a Antonio Prieto. Resultados en direc
    4. *Configuración del proyecto → Tus apps → Web (</>)*. Registra la app y copia el objeto `firebaseConfig` en `FIREBASE_CONFIG` de [`js/config.js`](js/config.js).
 2. **Contraseña de admin:** `printf 'tu-clave' | shasum -a 256` y pega el resultado en `ADMIN_PASSWORD_SHA256`. La de por defecto es `admin`.
 3. **Dedicatoria:** cámbiala en `js/config.js` o desde el panel `#admin`.
-4. **GitHub Pages:** *Settings → Pages → Deploy from branch → main / root*. La URL será `https://javiprietod.github.io/prietorneo/`.
+4. **Publicar:** `npx firebase-tools login` (una vez) y `npx firebase-tools deploy --only hosting`. Un `git push` ya no publica la web; la dirección antigua de GitHub Pages solo redirige.
 5. Al abrirla con Firebase configurado por primera vez, se crean solos los jugadores y las partidas por defecto. Ajústalos en `#admin`.
 
 ## Antes del torneo
